@@ -165,7 +165,7 @@ impl<B: Fn(Box<dyn FnOnce() + Send>)> trellis::work::Host for Background<B> {
 mod tests {
     use super::*;
     use gpui::{
-        Entity, IntoElement, Render, StyleRefinement, TestApp, Window, div, prelude::*, px,
+        Entity, IntoElement, Render, StyleRefinement, TestAppContext, Window, div, prelude::*, px,
     };
     struct Child {
         reads: Reads,
@@ -192,49 +192,54 @@ mod tests {
             )
         }
     }
-    #[test]
-    fn wakes_cached_child_switches_branches_and_releases_demand() {
+    #[gpui::test]
+    fn wakes_cached_child_switches_branches_and_releases_demand(cx: &mut TestAppContext) {
         let g = Graph::new();
         let mut a = g.value("a", 1);
         let mut b = g.value("b", 2);
         let mut factor = g.local("scale", Rc::new(1));
-        {
-            let mut app = TestApp::new();
-            let child = app.new_entity(|_| Child {
-                reads: Reads::default(),
-                source: a.live(),
-                factor: factor.live(),
-                shown: 0,
-            });
-            let mut window = app.open_window(|_, _| Root(child.clone()));
-            window.draw();
-            // Publish before the observation task has been polled.
-            std::thread::scope(|s| {
-                s.spawn(|| a.set(4));
-            });
-            app.run_until_parked();
-            window.draw();
-            assert_eq!(app.read_entity(&child, |child, _| child.shown), 4);
-            app.update_entity(&child, |c, cx| {
-                c.source = b.live();
-                cx.notify()
-            });
-            window.draw();
-            app.run_until_parked();
-            b.set(7);
-            app.run_until_parked();
-            window.draw();
-            assert_eq!(app.read_entity(&child, |child, _| child.shown), 7);
-            assert_eq!(g.inspect()[0].observers, 0);
-            factor.set(Rc::new(3));
-            app.run_until_parked();
-            window.draw();
-            assert_eq!(app.read_entity(&child, |child, _| child.shown), 21);
-            drop(child);
-            window.update(|_, window, _| window.remove_window());
-            drop(window);
-            app.run_until_parked();
-        }
+        let child = cx.new(|_| Child {
+            reads: Reads::default(),
+            source: a.live(),
+            factor: factor.live(),
+            shown: 0,
+        });
+        let window = cx.add_window(|_, _| Root(child.clone()));
+        let draw = |cx: &mut TestAppContext| {
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        };
+        let shown = |cx: &TestAppContext| child.read_with(cx, |child, _| child.shown);
+        draw(cx);
+        // Publish before the observation task has been polled.
+        std::thread::scope(|s| {
+            s.spawn(|| a.set(4));
+        });
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(shown(cx), 4);
+        child.update(cx, |c, cx| {
+            c.source = b.live();
+            cx.notify()
+        });
+        draw(cx);
+        cx.run_until_parked();
+        b.set(7);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(shown(cx), 7);
+        assert_eq!(g.inspect()[0].observers, 0);
+        factor.set(Rc::new(3));
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(shown(cx), 21);
+        window
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+        drop(child);
+        // GPUI lets go of what was dropped at the end of its next update.
+        cx.update(|_| {});
+        cx.run_until_parked();
         assert!(g.inspect().iter().all(|s| s.observers == 0));
     }
 }
