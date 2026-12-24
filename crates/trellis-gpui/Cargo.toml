@@ -1,0 +1,11 @@
+[package]
+name = "trellis-gpui"
+edition = "2024"
+version = "0.1.0"
+
+[dependencies]
+trellis = { path = "../trellis" }
+gpui = "0.3.0"
+
+[dev-dependencies]
+gpui = { version = "0.3.0", features = ["test-support"] }
