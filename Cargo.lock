@@ -1089,7 +1089,7 @@ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1158,7 +1158,7 @@ dependencies = [
 [[package]]
 name = "gpui-macros"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -1169,7 +1169,7 @@ dependencies = [
 [[package]]
 name = "gpui_bench_metrics"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "anyhow",
  "criterion",
@@ -1181,7 +1181,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1191,7 +1191,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1208,7 +1208,7 @@ dependencies = [
 [[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "gpui_derive_refineable",
 ]
@@ -1216,7 +1216,7 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "async-task 4.8.0 (git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71)",
  "backtrace",
@@ -1232,7 +1232,7 @@ dependencies = [
 [[package]]
 name = "gpui_shared_string"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "schemars",
  "serde",
@@ -1242,7 +1242,7 @@ dependencies = [
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "heapless",
  "rayon",
@@ -1251,7 +1251,7 @@ dependencies = [
 [[package]]
 name = "gpui_util"
 version = "0.3.0"
-source = "git+file:///home/jack/projects/framewright-gpui?rev=0e1b206f#0e1b206f179700153aa1ef2069ead5e277759da0"
+source = "git+https://github.com/clackatoo/gpui?rev=9f9e70dc#9f9e70dc9c06bb565bff10014f218865a2dff8e2"
 dependencies = [
  "anyhow",
  "log",

@@ -3,6 +3,6 @@ members = ["crates/*"]
 resolver = "3"
 
 # The adapter asks for GPUI by version, so that whoever uses it chooses the GPUI: a program that depends on this puts
-# its own in its own `[patch.crates-io]`. This one is for building and testing here, and is the one Wrenwright pins.
+# its own in its own `[patch.crates-io]`. This one is for building and testing here.
 [patch.crates-io]
-gpui = { git = "file:///home/jack/projects/framewright-gpui", rev = "0e1b206f" }
+gpui = { git = "https://github.com/clackatoo/gpui", rev = "9f9e70dc" }
