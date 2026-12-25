@@ -605,3 +605,120 @@ fn a_read_makes_progress_when_every_computation_is_invalidated() {
     });
     assert_eq!(value, 1);
 }
+
+#[test]
+fn a_monitor_hears_once_of_any_number_of_changes_and_wakes_its_task() {
+    use std::{
+        pin::pin,
+        sync::atomic::AtomicBool,
+        task::{Context, Wake, Waker},
+    };
+    fn ready(monitor: &Monitor, waker: &Waker) -> bool {
+        pin!(monitor.changed())
+            .poll(&mut Context::from_waker(waker))
+            .is_ready()
+    }
+    let idle = Waker::noop();
+    let g = Graph::new();
+    let mut a = g.value("a", 0);
+    let mut b = g.local("b", 0);
+    let monitor = g.monitor();
+    assert!(!ready(&monitor, idle));
+    a.set(1);
+    assert!(ready(&monitor, idle));
+    assert!(!ready(&monitor, idle));
+    // Changes of every kind arrive, and any number of them as one.
+    a.publish(2, ());
+    b.set(1);
+    g.transaction(|tx| {
+        tx.set(&mut a, 3);
+        Ok(())
+    })
+    .unwrap();
+    assert!(ready(&monitor, idle));
+    assert!(!ready(&monitor, idle));
+    // A write that changes nothing is not a change.
+    assert!(!a.set(3));
+    g.transaction(|tx| {
+        tx.set(&mut a, 3);
+        Ok(())
+    })
+    .unwrap();
+    assert!(!ready(&monitor, idle));
+    // The inspector's own settings and findings are changes too.
+    g.trace(4);
+    assert!(ready(&monitor, idle));
+    a.live().mismatch(0, "test");
+    assert!(ready(&monitor, idle));
+    // A task that is waiting is woken, from another thread too.
+    struct Woken(AtomicBool);
+    impl Wake for Woken {
+        fn wake(self: Arc<Self>) {
+            self.0.store(true, Relaxed)
+        }
+    }
+    let woken = Arc::new(Woken(AtomicBool::new(false)));
+    let waker = Waker::from(woken.clone());
+    let mut waiting = pin!(monitor.changed());
+    assert!(
+        waiting
+            .as_mut()
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending()
+    );
+    assert!(!woken.0.load(Relaxed));
+    std::thread::scope(|scope| {
+        scope.spawn(|| a.set(4));
+    });
+    assert!(woken.0.load(Relaxed));
+    assert!(
+        waiting
+            .as_mut()
+            .poll(&mut Context::from_waker(&waker))
+            .is_ready()
+    );
+    // Each monitor hears for itself, and a dropped one costs nothing.
+    let other = g.monitor();
+    a.set(5);
+    assert!(ready(&monitor, idle) && ready(&other, idle));
+    drop(other);
+    a.set(6);
+    assert!(ready(&monitor, idle));
+}
+
+#[test]
+fn retry_runs_the_body_again_after_a_conflict_and_stops_at_its_limit() {
+    use std::cell::Cell;
+    let g = Graph::new();
+    let mut stock = g.value("stock", 5);
+    let mut order = g.value("order", 0);
+    let available = stock.live();
+    let (attempts, commits) = (Cell::new(0), Cell::new(0));
+    let taken = g.retry(3, |tx| {
+        attempts.set(attempts.get() + 1);
+        let have = *tx.get(&available);
+        // Somebody else takes one before the first attempt commits.
+        if attempts.get() == 1 {
+            stock.set(have - 1);
+        }
+        tx.set(&mut order, have);
+        tx.after_commit(|| commits.set(commits.get() + 1));
+        Ok(have)
+    });
+    assert_eq!(taken, Ok(4));
+    assert_eq!((attempts.get(), commits.get()), (2, 1));
+    assert_eq!(*order.snapshot(), 4);
+    // When every attempt loses, nothing is written and no hook runs.
+    attempts.set(0);
+    let lost = g.retry(3, |tx| {
+        attempts.set(attempts.get() + 1);
+        let have = *tx.get(&available);
+        stock.set(have + 1);
+        tx.set(&mut order, have);
+        tx.after_commit(|| commits.set(commits.get() + 1));
+        Ok(())
+    });
+    assert_eq!(lost, Err(Conflict));
+    assert_eq!((attempts.get(), commits.get()), (3, 1));
+    assert_eq!((*order.snapshot(), *stock.snapshot()), (4, 7));
+}
