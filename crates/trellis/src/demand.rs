@@ -75,9 +75,17 @@ impl Drop for Lease {
 }
 impl<T, D> Writer<T, D> {
     /// Set up before handing out readers. Cloning or sampling a reader is passive.
-    pub fn with_demand(mut self, demand: &Demand) -> Self {
-        let node = Arc::get_mut(&mut self.0.0).expect("install demand before sharing the writer");
-        node.meta
+    pub fn with_demand(self, demand: &Demand) -> Self {
+        // A subscription takes its lease when it is made, so one made before
+        // now would hold none. Count readers only: a source that keeps
+        // history also has the graph's weak reference, which is not a reader.
+        assert!(
+            Arc::strong_count(&self.0.0) == 1,
+            "install demand before sharing the writer"
+        );
+        self.0
+            .0
+            .meta
             .demand
             .set(demand.clone())
             .unwrap_or_else(|_| panic!("demand already set"));
@@ -123,6 +131,53 @@ mod tests {
         assert_eq!(n.load(Relaxed), 1);
         drop(obs);
         assert_eq!(n.load(Relaxed), 0);
+    }
+    #[test]
+    fn a_source_that_keeps_history_takes_demand_like_a_plain_value() {
+        let graph = Graph::new();
+        let n = Arc::new(AtomicUsize::new(0));
+        let demand = Demand::new({
+            let n = n.clone();
+            move || {
+                n.fetch_add(1, Relaxed);
+                Count(n.clone())
+            }
+        });
+        let mut a = graph.source("results", 4, 2).with_demand(&demand);
+        let b = graph
+            .scope("job")
+            .source::<_, ()>("progress", 3, 2)
+            .with_demand(&demand);
+        let _snapshot = a.live().snapshot();
+        assert_eq!(n.load(Relaxed), 0);
+        let (_, mut reader) = a.live().subscribe();
+        let (_, obs) = b.live().input().subscribe(&graph);
+        let lease = demand.acquire();
+        assert_eq!(n.load(Relaxed), 1);
+        // The history still reaches a cursor, and the graph can still shed it.
+        a.publish(5, 1);
+        assert!(matches!(reader.poll().unwrap().changes, Changes::Batch(d) if *d[0] == 1));
+        a.publish(6, 1);
+        graph.set_history_budget(0);
+        assert!(matches!(reader.poll().unwrap().changes, Changes::Reset));
+        drop((reader, lease));
+        assert_eq!(n.load(Relaxed), 1);
+        drop(obs);
+        assert_eq!(n.load(Relaxed), 0);
+    }
+    #[test]
+    #[should_panic(expected = "install demand before sharing the writer")]
+    fn demand_comes_before_a_plain_value_has_readers() {
+        let writer = Graph::new().value("results", 4);
+        let _reader = writer.live();
+        let _ = writer.on_demand(|| ());
+    }
+    #[test]
+    #[should_panic(expected = "install demand before sharing the writer")]
+    fn demand_comes_before_a_source_with_history_has_readers() {
+        let writer = Graph::new().source::<_, ()>("results", 4, 2);
+        let _reader = writer.live();
+        let _ = writer.on_demand(|| ());
     }
     #[test]
     fn acquisition_can_publish() {
