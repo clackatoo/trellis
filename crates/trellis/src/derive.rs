@@ -56,6 +56,7 @@ impl<T: Send + Sync + 'static> Derived<T> {
         let input = self.clone();
         let id = NEXT.fetch_add(1, Relaxed);
         let selected = Arc::new(Mutex::new(None::<(Revision, Derived<U>)>));
+        let stamped = Arc::new(Mutex::new(None::<((Revision, Revision), Revision)>));
         Derived(Arc::new(move |r| {
             if let Some(v) = r.memo.get(&id) {
                 return v.downcast_ref::<Snapshot<U>>().unwrap().clone();
@@ -81,9 +82,27 @@ impl<T: Send + Sync + 'static> Derived<T> {
                 }
             };
             let answer = (branch.0)(r);
-            // Raw sources can both have revision zero. Include the selector.
+            // Neither input's revision can stand for the pair. A commit takes
+            // its revision before its value lands, so a branch can change
+            // under a selector that was numbered later. Number each new pair.
+            let pair = (key.revision, answer.revision);
+            let known = *stamped.lock();
+            let revision = match known {
+                Some((seen, revision)) if seen == pair => revision,
+                _ => {
+                    let revision = r.tx.graph.next();
+                    let install = stamped.clone();
+                    r.tx.after_commit(move || {
+                        let mut current = install.lock();
+                        if *current == known {
+                            *current = Some((pair, revision))
+                        }
+                    });
+                    revision
+                }
+            };
             let result = Snapshot {
-                revision: key.revision.max(answer.revision),
+                revision,
                 value: answer.value,
             };
             r.visiting.remove(&id);
@@ -247,5 +266,65 @@ impl<T: 'static, D: 'static, R: 'static, F: FnMut(&T) -> R + 'static> Effect<T, 
             drop(change);
             yield_now().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Barrier, Once};
+
+    /// A commit takes its revision before its value lands. Replay a reader
+    /// that numbers the selector between the two, with the writer's lock held.
+    #[test]
+    fn switch_reports_a_branch_change_numbered_before_its_selector() {
+        let graph = Graph::new();
+        let text = graph.value("text", 1u32);
+        let fallback = graph.value("fallback", 0u32);
+        let (source, other) = (text.live(), fallback.live().input());
+        let step = Arc::new(Barrier::new(2));
+        let gate = step.clone();
+        let first = Once::new();
+        let branch = source.input();
+        let shown = source
+            .input()
+            .map(move |v| {
+                // The reader has pinned the source. Let the writer take its
+                // number before this selector takes the next one.
+                first.call_once(|| {
+                    gate.wait();
+                    gate.wait();
+                });
+                *v == 0
+            })
+            .switch(move |empty| {
+                if *empty {
+                    other.clone()
+                } else {
+                    branch.clone()
+                }
+            });
+        let copy = shown.map(|v| *v);
+        std::thread::scope(|scope| {
+            // The steps of Writer::publish_with for an observed source.
+            let writer = scope.spawn(|| {
+                let mut update = source.prepare(2, ());
+                step.wait();
+                let guard = source.group().write();
+                let rev = graph.next();
+                step.wait();
+                step.wait();
+                source.install(rev, &mut update);
+                drop(guard);
+                update.notify();
+                source.0.meta.invalidate();
+            });
+            let (before, mut observer) = copy.subscribe(&graph);
+            step.wait();
+            writer.join().unwrap();
+            assert_eq!((*before, *shown.snapshot(&graph)), (1, 2));
+            let told = observer.poll().map(|v| *v);
+            assert_eq!((told, *copy.snapshot(&graph)), (Some(2), 2));
+        });
     }
 }
